@@ -4,6 +4,8 @@
 
 **Production-Hardened 3D Central HVAC Digital Twin, Real-Time SSE Telemetry & Supabase PostgreSQL Console**
 
+**Live Demo:** https://chillertwin.vercel.app (frontend demo with sample data)
+
 [![React](https://img.shields.io/badge/React-19.0-61DAFB?style=for-the-badge&logo=react&logoColor=0A0F1A)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Three.js](https://img.shields.io/badge/Three.js-0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
