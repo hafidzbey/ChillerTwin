@@ -46,6 +46,27 @@ export function securityHeadersMiddleware(
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  // Content-Security-Policy: mitigate XSS by restricting resource origins and
+  // blocking framing/clickjacking. 'unsafe-inline'/'unsafe-eval' are required by
+  // the Vite-built SPA bundle (inline bootstrap + HMR in dev); connect-src allows
+  // same-origin API/SSE plus Firebase and Supabase backends used by the app.
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https: wss:",
+      "media-src 'self' blob:",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+  );
   if (req.secure || req.header('x-forwarded-proto') === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
@@ -131,9 +152,30 @@ export function createRateLimiter(options: {
   keyPrefix: string;
 }) {
   const hits = new Map<string, { count: number; resetAt: number }>();
+  // Track when we last swept expired entries. Without this, the `hits` map grows
+  // unbounded (one entry per unique IP/credential) and never shrinks — a slow
+  // memory-exhaustion DoS. We sweep at most once per window and cap the work per
+  // pass so a very large map cannot block the event loop.
+  let lastSweep = Date.now();
+  const MAX_SWEEP_ENTRIES = 1000;
+
+  const sweepExpired = (now: number): void => {
+    if (now - lastSweep < options.windowMs) return;
+    lastSweep = now;
+    let examined = 0;
+    for (const [key, entry] of hits) {
+      if (now >= entry.resetAt) {
+        hits.delete(key);
+      }
+      examined += 1;
+      if (examined >= MAX_SWEEP_ENTRIES) break;
+    }
+  };
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
+    sweepExpired(now);
+
     const ip =
       (req.header('x-forwarded-for') ?? req.socket.remoteAddress ?? 'unknown')
         .split(',')[0]
